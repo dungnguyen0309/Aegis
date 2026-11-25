@@ -24,7 +24,7 @@ Three views:
 - **Assessment:** one buyer, item and route: a result summary with the recommended action, then tabs for the
   counterparty, the goods, the trade route and the written briefing. Each result has its own link (Copy link), so it can be shared
   or bookmarked.
-- **Batch screening:** paste or upload a CSV of up to 200 counterparties; download the results.
+- **Batch screening:** paste or upload a CSV of up to 50 counterparties; download the results.
 - **Calculator:** edit yearly export figures (or start from an assessment) and watch the route score and the
   recommended action update, using the same formulas as the assessment.
 

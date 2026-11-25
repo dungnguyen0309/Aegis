@@ -106,7 +106,7 @@ function parseCsv(text: string): { rows: BatchRowIn[]; short: number[]; extra: n
     .map((r) => ({ company: r[ci] ?? "", country: co >= 0 ? r[co] : undefined, hs: hs >= 0 ? r[hs] : undefined, intermediary: im >= 0 ? r[im] : undefined }));
   const named = all.filter((r) => r.company.length >= 2);
   const short = all.flatMap((r, i) => (r.company.length >= 2 ? [] : [at[i + skip]]));
-  return { rows: named.slice(0, 200), short, extra: Math.max(0, named.length - 200) };
+  return { rows: named.slice(0, 50), short, extra: Math.max(0, named.length - 50) };
 }
 
 function toCsv(result: BatchResult): string {
@@ -173,7 +173,7 @@ export function BatchView({ state, onState, onAssess, onPrefetch }: {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Batch screening" description="Up to 200 buyers · exporter Germany" />
+      <PageHeader title="Batch screening" description="Up to 50 buyers · exporter Germany" />
 
       <Panel title="Buyers">
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} spellCheck={false}
@@ -181,7 +181,7 @@ export function BatchView({ state, onState, onAssess, onPrefetch }: {
           className="w-full resize-y border border-input bg-transparent px-3 py-2 text-base outline-none sm:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring" />
         {(short.length > 0 || extra > 0) && (
           <p className="mt-2 text-sm text-muted-foreground" role="status">
-            {extra > 0 && `First 200 rows screened; ${extra} left out. `}
+            {extra > 0 && `First 50 rows screened; ${extra} left out. `}
             {short.length > 0 && `${short.length} row${short.length === 1 ? "" : "s"} skipped (line${short.length === 1 ? "" : "s"} ${short.slice(0, 5).join(", ")}${short.length > 5 ? ", …" : ""}): name missing or under 2 characters.`}
           </p>
         )}

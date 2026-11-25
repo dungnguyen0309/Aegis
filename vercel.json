@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }],
+  "rewrites": [{ "source": "/api/(health|reference|hs/.*|assess|memo|radar|company|calculate|batch)", "destination": "/api/index" }],
   "functions": {
     "api/index.py": {
       "maxDuration": 60,

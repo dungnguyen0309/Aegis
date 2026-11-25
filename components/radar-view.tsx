@@ -269,18 +269,16 @@ function CorridorTable({ rows, shown, year, ytdName, onAssess, onPrefetch }: {
 /**
  * The 600-cell heatmap. Memoized: hovering a cell updates the side panel without re-rendering the table.
  */
-const Heatmap = memo(function Heatmap({ rows, partners, on, onHover, onAssess, onPrefetch }: {
+const Heatmap = memo(function Heatmap({ rows, partners, on, onHover, onAssess }: {
   rows: Radar["rows"];
   partners: Radar["partners"];
   on: Set<string> | null;
   onHover: (c: Corridor) => void;
   onAssess: (hs: string, partner: string) => void;
-  onPrefetch: Prefetch;
 }) {
   const [focused, setCur] = useState("0-0"); // the one cell in the tab order: the last one focused
   const [fi, fj] = focused.split("-").map(Number);
   const cur = fi < rows.length && fj < partners.length ? focused : "0-0"; // filtering can remove it
-  const intent = useIntent();
   return (
     <div className="max-h-170 scroll-pl-59 scroll-pt-13.25 overflow-auto">
       <table className="w-full border-separate border-spacing-0 text-sm" onKeyDown={(e) => {
@@ -326,11 +324,10 @@ const Heatmap = memo(function Heatmap({ rows, partners, on, onHover, onAssess, o
                   <td key={c.partner} className="border-b border-border p-0.5">
                     <button type="button" data-cell={`${i}-${j}`} tabIndex={cur === `${i}-${j}` ? 0 : -1}
                       style={match ? cellStyle(c.score) : { background: "var(--card)", color: "var(--faint-foreground)" }}
-                      onMouseEnter={() => { onHover(corridor); intent.start(() => onPrefetch(r.hs, c.partner)); }}
-                      onMouseLeave={intent.stop}
-                      onFocus={() => { setCur(`${i}-${j}`); onHover(corridor); intent.start(() => onPrefetch(r.hs, c.partner)); }}
-                      onBlur={intent.stop}
-                      onClick={() => { intent.stop(); onAssess(r.hs, c.partner); }}
+                      // No hover prefetch here: 600 cells would each start a server assessment
+                      onMouseEnter={() => onHover(corridor)}
+                      onFocus={() => { setCur(`${i}-${j}`); onHover(corridor); }}
+                      onClick={() => onAssess(r.hs, c.partner)}
                       aria-label={`Assess HS ${r.hs} to ${regionName(c.partner)}: route risk ${c.score} ${word(c.band)}${match ? "" : ", outside the filters"}`}
                       className="block h-7 w-full min-w-10 pointer-coarse:h-11 pointer-coarse:min-w-11 text-center font-bold outline-none ring-inset transition-shadow hover:ring-2 hover:ring-foreground focus-visible:ring-2 focus-visible:ring-ring">
                       {c.score}
@@ -589,7 +586,7 @@ export function RadarView({ onAssess, onPrefetch, tiers }: {
                       <Skyline3D data={matrix.data} rows={matrix.rows} byTier={sort === "tier"} on={on} onHover={setHover} onAssess={assess} />
                     ) : (
                       <>
-                        <Heatmap rows={matrix.rows} partners={matrix.data.partners} on={on} onHover={setHover} onAssess={assess} onPrefetch={prefetch} />
+                        <Heatmap rows={matrix.rows} partners={matrix.data.partners} on={on} onHover={setHover} onAssess={assess} />
                         <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2 text-sm text-muted-foreground">
                           Route risk 0
                           <span className="h-2.5 w-40" style={{ background: "linear-gradient(90deg, color-mix(in srgb, var(--heat) 4%, var(--card)), color-mix(in srgb, var(--heat) 60%, var(--card)))" }} />

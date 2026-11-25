@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "api"))
 
 from _lib import config  # noqa: E402
-from _lib import eurostat  # noqa: E402
+from _lib import eurostat, sanctions  # noqa: E402
 from _lib.names import normalize  # noqa: E402
 
 EU_URL = "https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw"
@@ -378,6 +378,7 @@ def build_sanctions() -> None:
         },
         "entities": reg.records(),
     }
+    out["pools"] = sanctions.build_pools(out["entities"])
     path = config.DATA_DIR / "sanctions_index.json.gz"
     with gzip.open(path, "wt", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))

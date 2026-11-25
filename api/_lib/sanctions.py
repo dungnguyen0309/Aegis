@@ -27,18 +27,25 @@ LIST_LABELS = {"eu_fsf": "EU", "us_ofac_sdn": "OFAC", "un_sc_sanctions": "UN",
 API_URL = "https://api.opensanctions.org/match/sanctions"
 
 
-@lru_cache(maxsize=1)
-def _index():
-    with gzip.open(config.DATA_DIR / "sanctions_index.json.gz", "rt", encoding="utf-8") as fh:
-        raw = json.load(fh)
+def build_pools(entities: list[list]) -> dict[str, tuple[list[str], list[int]]]:
+    """Normalised names and aliases per kind ("O" organisations, "P" people), each with its entity's index."""
     pools: dict[str, tuple[list[str], list[int]]] = {"O": ([], []), "P": ([], [])}
-    for idx, ent in enumerate(raw["entities"]):
+    for idx, ent in enumerate(entities):
         names, refs = pools[ent[1]]
         for name in (ent[2], *ent[3]):
             norm = normalize(name)
             if norm:
                 names.append(norm)
                 refs.append(idx)
+    return pools
+
+
+@lru_cache(maxsize=1)
+def _index():
+    with gzip.open(config.DATA_DIR / "sanctions_index.json.gz", "rt", encoding="utf-8") as fh:
+        raw = json.load(fh)
+    # The build stores the pools so a cold start skips normalising ~60k names; older files lack them
+    pools = raw.get("pools") or build_pools(raw["entities"])
     return raw["meta"], raw["entities"], pools
 
 

@@ -264,14 +264,22 @@ def hs_lookup(code: str) -> dict:
     return hs_codes.classify(hs)
 
 
+# shortcut: per instance, so a memo that lands on another instance just recomputes
+_recent: dict[str, dict] = {}
+
+
 @app.post("/api/assess")
 async def assess(req: AssessRequest) -> dict:
-    return await _assess(req)
+    out = _recent[req.model_dump_json()] = await _assess(req)
+    if len(_recent) > 32:
+        _recent.pop(next(iter(_recent)))
+    return out
 
 
 @app.post("/api/memo")
 async def briefing(req: AssessRequest) -> dict:
-    return await memo.build(await _assess(req))
+    """Builds on the assessment /api/assess just returned for the same request, when this instance has it."""
+    return await memo.build(_recent.get(req.model_dump_json()) or await _assess(req))
 
 
 @app.get("/api/radar")
@@ -302,7 +310,7 @@ class BatchRow(BaseModel):
 
 
 class BatchRequest(BaseModel):
-    rows: list[BatchRow] = Field(min_length=1, max_length=200)
+    rows: list[BatchRow] = Field(min_length=1, max_length=50)
     exporter: str = config.DEFAULT_EXPORTER
 
 
@@ -318,7 +326,7 @@ def calculate(req: CalculateRequest) -> dict:
 
 @app.post("/api/batch")
 async def batch(req: BatchRequest) -> dict:
-    """Screen up to 200 buyers against the snapshot lists; add item and route checks when given."""
+    """Screen up to 50 buyers against the snapshot lists; add item and route checks when given."""
     exporter = req.exporter if req.exporter in config.EXPORTERS else config.DEFAULT_EXPORTER
     out = []
     for row in req.rows:

@@ -323,6 +323,24 @@ def test_generic_words_alone_do_not_match(name):
     assert all(m["score"] < 80 for m in sanctions._local_match(name, "O", None))
 
 
+def test_stored_name_pools_match_normalize():
+    """The build stores normalised names; a later change to names.py needs a data rebuild."""
+    from _lib import sanctions
+    _, entities, pools = sanctions._index()
+    assert {k: list(map(list, v)) for k, v in sanctions.build_pools(entities).items()} == pools
+
+
+def test_batch_caps_rows():
+    assert client.post("/api/batch", json={"rows": [{"company": f"Firm {i} GmbH"} for i in range(51)]}).status_code == 422
+
+
+def test_memo_reuses_assessment():
+    body = {**BASE, "company": "Northwind Components LLP", "hs": "854231", "intermediary": "KZ"}
+    a = client.post("/api/assess", json=body).json()
+    m = client.post("/api/memo", json=body).json()
+    assert m["scores"]["route"] == a["route"]["score"] and m["scores"]["entity"] == a["entity"]["score"]
+
+
 def test_calculator_matches_engine_and_validates():
     years = list(range(2017, 2026))
     body = {"hs": "848210", "intermediary": "KZ", "years": years,

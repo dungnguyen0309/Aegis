@@ -86,7 +86,7 @@ export function MethodologyBody({ reference }: { reference: Reference | null }) 
           record or a parent in Russia or Belarus is flagged; many small traders have no LEI at all.
         </li>
         <li>
-          <b>Radar and batch:</b> the same rules for all 600 item × transit country routes, and for up to 200
+          <b>Radar and batch:</b> the same rules for all 600 item × transit country routes, and for up to 50
           buyers at once.
         </li>
         <li>

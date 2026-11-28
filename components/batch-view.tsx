@@ -11,7 +11,7 @@ import { ProductArt } from "@/components/product-art";
 import { sentenceCase, StatusBadge, VerdictBadge } from "@/components/status";
 import { CompanyMark, Flag } from "@/components/visuals";
 import { api } from "@/lib/api";
-import { entityLabel, entityTone, routeStatus, NONE } from "@/lib/format";
+import { entityLabel, entityTone, hsCode, routeStatus, NONE } from "@/lib/format";
 import { useIntent } from "@/lib/use-intent";
 import { cn } from "@/lib/utils";
 import type { BatchResult, BatchRowIn, BatchRowOut, VerdictCode } from "@/lib/types";
@@ -30,7 +30,7 @@ Kalashnikov Concern,RU,,`;
 
 /** What parseCsv and the /batch endpoint read from each column. */
 const COLUMNS = [
-  ["company", "Yes", "Buyer name, any script", "Northwind Components LLP"],
+  ["company", "Yes", "Buyer name, Latin or Cyrillic script", "Northwind Components LLP"],
   ["country", "No", "Buyer country, two-letter code", "KZ"],
   ["hs", "No", "Six-digit HS code. Needed for route risk", "848210"],
   ["intermediary", "No", "Transit country, two-letter code. If blank, the buyer country is used", "KZ"],
@@ -39,7 +39,9 @@ const COLUMNS = [
 function SanctionsCell({ r }: { r: BatchRowOut }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <StatusBadge tone={entityTone[r.entity_status]}>{entityLabel[r.entity_status]}</StatusBadge>
+      {r.entity_status
+        ? <StatusBadge tone={entityTone[r.entity_status]}>{entityLabel[r.entity_status]}</StatusBadge>
+        : <StatusBadge tone="neutral">Not screened</StatusBadge>}
       {r.best_match && r.entity_status !== "CLEAN" && (
         <span className="text-muted-foreground">{r.best_match} · {r.best_lists.join(", ")} · {r.best_similarity?.toFixed(0)}%</span>
       )}
@@ -51,18 +53,18 @@ function ItemCell({ r }: { r: BatchRowOut }) {
   return r.hs ? (
     <div className="flex items-center gap-2">
       <ProductArt hs={r.hs} size={24} />
-      <span>{r.hs}</span>
+      <span className="whitespace-nowrap">{hsCode(r.hs)}</span>
       <span className="text-muted-foreground">{r.chpl_tier ? `Tier ${r.chpl_tier}` : "Not on item list"}</span>
     </div>
   ) : <span className="text-faint">{NONE}</span>;
 }
 
 /** What the server could not use from this row, so a partial result is never mistaken for a full one. */
-function Issues({ r }: { r: BatchRowOut }) {
+function Issues({ r, line }: { r: BatchRowOut; line?: number }) {
   if (!r.issues.length) return null;
   return (
     <ul className="mt-1 space-y-0.5 text-sm text-warning-ink">
-      {r.issues.map((t) => <li key={t} className="flex gap-1.5"><WarningIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />{t}</li>)}
+      {r.issues.map((t) => <li key={t} className="flex gap-1.5"><WarningIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />{line ? `Line ${line}: ${t}` : t}</li>)}
     </ul>
   );
 }
@@ -71,13 +73,13 @@ function RouteCell({ r }: { r: BatchRowOut }) {
   return r.route_score !== null && r.route_band && r.intermediary ? (
     <div className="flex items-center gap-2">
       <Flag code={r.intermediary} size={14} />
-      <StatusBadge tone={routeStatus(r.route_band, r.route_no_baseline).tone}>{`${r.route_score} ${routeStatus(r.route_band, r.route_no_baseline).label}`}</StatusBadge>
+      <StatusBadge tone={routeStatus(r.route_band, r.route_no_baseline).tone} className="whitespace-nowrap">{`${r.route_score} ${routeStatus(r.route_band, r.route_no_baseline).label}`}</StatusBadge>
     </div>
   ) : <span className="text-faint">{NONE}</span>;
 }
 
-/** Minimal CSV parser: commas, quoted fields, optional header row. Reports the 1-based lines of rows it leaves out. */
-function parseCsv(text: string): { rows: BatchRowIn[]; short: number[]; extra: number } {
+/** Minimal CSV parser: commas, quoted fields, optional header row. Reports the 1-based lines of rows it leaves out and of rows it sends. */
+function parseCsv(text: string): { rows: BatchRowIn[]; short: number[]; extra: number; lines: number[] } {
   const rows: string[][] = [];
   const at: number[] = [];
   for (const [n, line] of text.split(/\r?\n/).entries()) {
@@ -96,7 +98,7 @@ function parseCsv(text: string): { rows: BatchRowIn[]; short: number[]; extra: n
     cells.push(cur.trim());
     rows.push(cells);
   }
-  if (!rows.length) return { rows: [], short: [], extra: 0 };
+  if (!rows.length) return { rows: [], short: [], extra: 0, lines: [] };
   const header = rows[0].map((h) => h.toLowerCase());
   const hasHeader = header.includes("company");
   const idx = (name: string, fallback: number) => (hasHeader ? header.indexOf(name) : fallback);
@@ -106,7 +108,8 @@ function parseCsv(text: string): { rows: BatchRowIn[]; short: number[]; extra: n
     .map((r) => ({ company: r[ci] ?? "", country: co >= 0 ? r[co] : undefined, hs: hs >= 0 ? r[hs] : undefined, intermediary: im >= 0 ? r[im] : undefined }));
   const named = all.filter((r) => r.company.length >= 2);
   const short = all.flatMap((r, i) => (r.company.length >= 2 ? [] : [at[i + skip]]));
-  return { rows: named.slice(0, 50), short, extra: Math.max(0, named.length - 50) };
+  const lines = all.flatMap((r, i) => (r.company.length >= 2 ? [at[i + skip]] : [])).slice(0, 50);
+  return { rows: named.slice(0, 50), short, extra: Math.max(0, named.length - 50), lines };
 }
 
 function toCsv(result: BatchResult): string {
@@ -141,13 +144,18 @@ export function BatchView({ state, onState, onAssess, onPrefetch }: {
   const [mode, setMode] = useState<"table" | "3d">("table");
   const [only, setOnly] = useState<VerdictCode | null>(null);
   const shown = useMemo(() => (result ? result.rows.filter((r) => !only || r.verdict === only) : []), [result, only]);
+  // Memoised: a new array would rebuild the whole 3D scene on every keystroke in the list
+  const plotted = useMemo(() => shown.filter((r) => r.entity_status), [shown]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const ctrl = useRef<AbortController | null>(null);
   const { rows, short, extra } = parseCsv(text);
   const stale = result !== null && state.ran !== undefined && text !== state.ran;
-  const flagged = result ? result.rows.filter((r) => r.issues.length).length : 0;
+  // CSV line of each screened row (the API's `row`), from the text that was screened
+  const lines = parseCsv(state.ran ?? text).lines;
+  const flagged = result ? result.rows.filter((r) => r.entity_status && r.issues.length).length : 0;
+  const unscreened = result ? result.rows.filter((r) => !r.entity_status).length : 0;
 
   const run = async () => {
     const screened = text;
@@ -252,9 +260,10 @@ export function BatchView({ state, onState, onAssess, onPrefetch }: {
               List changed since this screening.
             </>}
           </p>
-          {flagged > 0 && mode === "table" && (
+          {(flagged > 0 || unscreened > 0) && mode === "table" && (
             <p className="mb-3 text-base text-muted-foreground">
-              {flagged} row{flagged === 1 ? "" : "s"} partly checked
+              {[flagged > 0 && `${flagged} row${flagged === 1 ? "" : "s"} partly checked`,
+                unscreened > 0 && `${unscreened} not screened`].filter(Boolean).join(" · ")}
             </p>
           )}
           <div className="mb-3 flex flex-wrap gap-1.5">
@@ -273,8 +282,11 @@ export function BatchView({ state, onState, onAssess, onPrefetch }: {
           </div>
           {mode === "3d" ? (
             <>
-              <RiskCube3D rows={shown} onAssess={onAssess} />
-              <p className="mt-2 text-sm text-muted-foreground">Diamonds: sanctions match. Shaded: Stop and Hold zones.</p>
+              <RiskCube3D rows={plotted} onAssess={onAssess} />
+              <p className="mt-2 text-sm text-muted-foreground">
+                Diamonds: sanctions match. Shaded: Stop and Hold zones.
+                {shown.length > plotted.length && ` ${shown.length - plotted.length} not screened, so not shown.`}
+              </p>
             </>
           ) : (
           <>
@@ -289,7 +301,7 @@ export function BatchView({ state, onState, onAssess, onPrefetch }: {
                   </div>
                   <VerdictBadge code={r.verdict} className="shrink-0 whitespace-nowrap" />
                 </div>
-                <Issues r={r} />
+                <Issues r={r} line={lines[r.row - 1]} />
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
                   <dt className="text-muted-foreground">Sanctions screening</dt><dd><SanctionsCell r={r} /></dd>
                   <dt className="text-muted-foreground">Item</dt><dd><ItemCell r={r} /></dd>
@@ -326,7 +338,7 @@ export function BatchView({ state, onState, onAssess, onPrefetch }: {
                         <span className="font-bold">{r.company}</span>
                         {r.country && <Flag code={r.country} size={14} />}
                       </div>
-                      <Issues r={r} />
+                      <Issues r={r} line={lines[r.row - 1]} />
                     </TableCell>
                     <TableCell className="whitespace-normal"><SanctionsCell r={r} /></TableCell>
                     <TableCell><ItemCell r={r} /></TableCell>

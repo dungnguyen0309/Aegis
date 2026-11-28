@@ -129,7 +129,7 @@ export function QueryPanel({ reference, form, setForm, onRun, onPrefetch, loadin
         <h3 className="border-t border-border pt-4 text-base font-bold">Buyer</h3>
         <Field label="Name" htmlFor="company">
           <Input id="company" value={form.company} onChange={(e) => set({ company: e.target.value })}
-            placeholder="Any script" autoComplete="off" />
+            placeholder="Latin or Cyrillic script" autoComplete="off" />
         </Field>
         <Field label="Country" htmlFor="jurisdiction">
           <Select value={form.jurisdiction || "none"} onValueChange={(v) => set({ jurisdiction: v === "none" ? "" : v })}>

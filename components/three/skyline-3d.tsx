@@ -7,7 +7,7 @@ import { Frame3D, ToolButton, type Tip, tipAt, usePicking, useStage } from "@/co
 import { VIEW_H } from "@/components/three/lazy";
 import { StatusBadge } from "@/components/status";
 import { Flag, regionName, To } from "@/components/visuals";
-import { bandTone, change, money, times } from "@/lib/format";
+import { bandTone, change, hsCode, money, times } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
 import { canvasTexture, cssVar, disposeTree, flagSrc, loadImage, pageFont, themeColor } from "@/lib/three-stage";
 import type { Radar, RadarCell } from "@/lib/types";
@@ -72,7 +72,7 @@ function floorTexture(rows: Row[], partners: Radar["partners"], byTier: boolean,
       ctx.translate(gx(i) + (CELL * PX) / 2, gy(m) + 10);
       ctx.rotate(-Math.PI / 2);
       ctx.textAlign = "right";
-      ctx.fillText(r.hs, 0, 1);
+      ctx.fillText(hsCode(r.hs), 0, 1);
       ctx.restore();
     });
     // tier groups along the back edge
@@ -229,7 +229,7 @@ export function Skyline3D({ data, rows, byTier, on, onHover, onAssess }: {
       onHover(c);
       setTip(tipAt(e, stage, (
         <>
-          <div className="flex items-center gap-1.5 font-bold">HS {c.hs} <To /> <Flag code={c.partner} size={14} /> {regionName(c.partner)}</div>
+          <div className="flex items-center gap-1.5 font-bold">HS {hsCode(c.hs)} <To /> <Flag code={c.partner} size={14} /> {regionName(c.partner)}</div>
           <div className="text-muted-foreground">{c.description}</div>
           <div className="mt-1 flex items-center gap-2">
             <StatusBadge tone={bandTone[c.band]}>{c.band}</StatusBadge>

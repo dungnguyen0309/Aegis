@@ -177,8 +177,7 @@ function MatchDecision({ subject, m, onReview, busy, reviewer, onReviewer }: Rev
         </div>
       ) : !open ? (
         <div className="flex flex-wrap gap-1.5">
-          <Button size="xs" variant="outline" data-choice="same" onClick={() => setOpen("same")} aria-label={`Same entity: ${m.name}`}
-            className="border-destructive/60 text-destructive hover:bg-destructive/10 hover:text-destructive dark:bg-transparent dark:hover:bg-destructive/10">Same entity</Button>
+          <Button size="xs" variant="outline" data-choice="same" onClick={() => setOpen("same")} aria-label={`Same entity: ${m.name}`}>Same entity</Button>
           <Button size="xs" variant="outline" data-choice="different" onClick={() => setOpen("different")} aria-label={`Not the same: ${m.name}`}>Not the same</Button>
         </div>
       ) : (
@@ -384,7 +383,7 @@ export function EntityPanel({ e, company, jurisdiction, onReview, busy = false, 
                           </TableCell>
                           <TableCell><Lists m={m} /></TableCell>
                           <TableCell><Countries m={m} /></TableCell>
-                          <TableCell>{m.listed_since || NONE}</TableCell>
+                          <TableCell>{m.listed_since || <span className="text-faint">Not given</span>}</TableCell>
                           <TableCell><SimilarityBar score={m.score} /></TableCell>
                         </TableRow>
                       ))}
@@ -455,7 +454,7 @@ export function ScoreBreakdown({ r, defaults, onWeights }: {
                 {COMPONENT_HINT[c.key] && <span className="block text-faint">{COMPONENT_HINT[c.key]}</span>}
               </span>
               <span className="shrink-0 self-end">
-                {na ? <span className="text-faint">n/a</span> : <span className="text-foreground">{c.points!.toFixed(1)}</span>}
+                {na ? <span className="text-faint">No data</span> : <span className="text-foreground">{c.points!.toFixed(1)}</span>}
                 <span className="text-faint"> / {c.weight.toFixed(0)}</span>
               </span>
             </div>

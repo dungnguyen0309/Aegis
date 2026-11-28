@@ -236,7 +236,7 @@ export function Dashboard() {
   const assessFromBatch = (r: BatchRowOut) => {
     setView("assess");
     const patch = batchPatch(r);
-    const missing = !patch.hs ? "hs" : !patch.intermediary ? "via" : null;
+    const missing = !r.entity_status ? "company" : !patch.hs ? "hs" : !patch.intermediary ? "via" : null;
     if (missing) openAt(patch, missing);
     else {
       setSection("overview");
@@ -387,7 +387,11 @@ export function Dashboard() {
     ? PRESETS.findIndex((p) => JSON.stringify(p.form) === JSON.stringify(ranForm)) : null;
   // The form was edited after the result on screen was run: the result no longer answers it
   const stale = !!a && JSON.stringify(form) !== JSON.stringify(ranForm);
-  const dimStale = stale && !loading && "opacity-60";
+  // New assessment clears the buyer; until something is typed the result on screen is not out of date
+  const blank = { ...ranForm, company: "", jurisdiction: "", ubos: "" };
+  const untouched = JSON.stringify(form) === JSON.stringify(blank);
+  const showStale = stale && !untouched && !loading;
+  const dimStale = showStale && "opacity-60";
   const partner = a?.query.intermediary_name ?? "";
   const exporterName = a?.query.exporter_name ?? "";
   // No cartoon of the shipment beside a Stop or Hold: the deal must not go ahead
@@ -470,14 +474,20 @@ export function Dashboard() {
             ) : (
               <>
                 {/* Always mounted, so screen readers announce it when the form first changes; not dimmed itself */}
-                <p role="status" className={stale && !loading ? "flex items-center gap-2 callout-warning border px-4 py-2 text-sm" : "sr-only"}>
-                  {stale && !loading && <>
+                <p role="status" className={showStale ? "flex items-center gap-2 callout-warning border px-4 py-2 text-sm" : "sr-only"}>
+                  {showStale && <>
                     <WarningIcon className="size-4 shrink-0 text-warning-ink" aria-hidden />
                     Form changed. This result is for {a.query.company}, HS {hsCode(a.classification.hs)}, {exporterName} to {partner}. Run assessment to update.
                   </>}
                 </p>
                 <div className={cn("transition-opacity", dimStale)}>
-                  <AssessmentSummary a={a} onSection={setSection} editing={formOpen} onEdit={() => setFormOpen((o) => !o)}
+                  <AssessmentSummary a={a} onSection={setSection} editing={formOpen}
+                    // A new case: the buyer is cleared, the item and route stay
+                    onEdit={() => {
+                      if (!formOpen) return openAt(blank, "company");
+                      if (untouched) setForm(ranForm);  // nothing typed: back to the result's own form
+                      setFormOpen(false);
+                    }}
                     example={isExample(a)} keptBuyer={!!keptBuyer && JSON.stringify(keptBuyer) === JSON.stringify(ranForm)} />
                 </div>
                 <SectionTabs value={section} onChange={setSection} a={a} />

@@ -15,10 +15,10 @@ from functools import lru_cache
 
 import httpx
 from rapidfuzz import fuzz, process
-from rapidfuzz.distance import Levenshtein
+from rapidfuzz.distance import OSA, Levenshtein
 
 from . import cache, config
-from .names import distinctive, normalize
+from .names import BASE_GENERIC, distinctive, near, normalize
 
 MATCH_AT = 93
 PARTIAL_AT = 80
@@ -54,6 +54,10 @@ def snapshot_meta() -> dict:
     return {**meta, "entities": len(entities)}
 
 
+def _slip(a: str, b: str) -> bool:
+    return min(len(a), len(b)) >= 3 and a[0] == b[0] and OSA.distance(a, b, score_cutoff=1) <= 1
+
+
 def _similarity(query: str, candidate: str, kind: str = "O") -> float:
     """Levenshtein similarity (0-100) on the compact and the token-sorted forms."""
     q_toks, c_toks = query.split(), candidate.split()
@@ -61,17 +65,33 @@ def _similarity(query: str, candidate: str, kind: str = "O") -> float:
         Levenshtein.normalized_similarity(query.replace(" ", ""), candidate.replace(" ", "")),
         Levenshtein.normalized_similarity(" ".join(sorted(q_toks)), " ".join(sorted(c_toks))),
     )
-    qd, cd = distinctive(q_toks), distinctive(c_toks)
+    fuzzy = kind == "O"
+    qd, cd = distinctive(q_toks, fuzzy), distinctive(c_toks, fuzzy)
+    # A slip of a word the other name treats as generic is generic too ("bnk" vs "bank")
+    q_gen, c_gen = [t for t in q_toks if t not in qd], [t for t in c_toks if t not in cd]
+    qd = {a for a in qd if not any(_slip(a, b) for b in c_gen)}
+    cd = {a for a in cd if not any(_slip(a, b) for b in q_gen)}
+    if not (qd or cd):
+        # Generic words only ("Institute of Scientific Instruments"): review when most of the words are shared
+        shared = len(set(q_toks) & set(c_toks))
+        cover = shared / max(len(set(q_toks)), len(set(c_toks)))
+        return max(score, 80 + 8 * cover) if shared >= 2 and cover >= 0.6 else score
     if not (qd and cd):
         return score
     if qd == cd:
         return max(score, 88.0)  # same distinctive words, different generic ones: review
     # Shared generic words ("electronics", "trading") must not carry the score.
     core = 100 * Levenshtein.normalized_similarity(" ".join(sorted(qd)), " ".join(sorted(cd)))
-    score = (score + core) / 2
-    # One name's distinctive words contain the other's: review. A person needs two shared
-    # name parts, since single-word aliases ("John") identify no one.
-    if (qd <= cd or cd <= qd) and (kind == "O" or len(qd & cd) >= 2):
+    mixed = (score + core) / 2
+    # Distinctive words that are one-letter slips of the other name's words ("araft", "arafat") are the
+    # same name mistyped: its shorter core must not cut a Match
+    slips = all(any(near(a, b, 4) for b in other) for side, other in ((qd - cd, c_toks), (cd - qd, q_toks)) for a in side)
+    score = max(score, mixed) if slips else mixed
+    # One name's distinctive words contain the other's: review. Industry nouns count as names here,
+    # or every "<brand> Shipbuilding" would hold against "United Shipbuilding Corporation". A person
+    # needs two shared name parts, since single-word aliases ("John") identify no one.
+    qd, cd = distinctive(q_toks, words=BASE_GENERIC), distinctive(c_toks, words=BASE_GENERIC)
+    if qd and cd and (qd <= cd or cd <= qd) and (kind == "O" or len(qd & cd) >= 2):
         shared = sum(len(t) for t in qd & cd)
         cover = shared / max(sum(map(len, qd)), sum(map(len, cd)))
         score = max(score, 80 + 8 * cover)
@@ -102,8 +122,10 @@ def _local_match(name: str, kind: str, jurisdiction: str | None) -> list[dict]:
     out = []
     for ent_idx, (score, matched) in sorted(best.items(), key=lambda kv: -kv[1][0])[:8]:
         ent = entities[ent_idx]
+        # The alias as published when the hit came through one, not the listed name; never the normalised form
+        alias = None if matched == normalize(ent[2]) else next((a for a in ent[3] if normalize(a) == matched), None)
         out.append({
-            "id": ent[0], "name": ent[2], "matched_on": matched, "score": round(score, 1),
+            "id": ent[0], "name": ent[2], "matched_on": alias, "score": round(score, 1),
             "kind": ent[1], "countries": ent[4], "lists": ent[5], "program": ent[6],
             "listed_since": ent[7],
             "jurisdiction_match": bool(jurisdiction and jurisdiction.lower() in ent[4]),

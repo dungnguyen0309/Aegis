@@ -50,7 +50,7 @@ def _screenable(v: str) -> str:
     if len(v) < 2:
         raise ValueError("Enter a name of at least two characters.")
     if not normalize(v):
-        raise ValueError(f"'{v[:40]}' has no Latin letters. Enter the name in Latin script to screen it.")
+        raise ValueError(f"'{v[:40]}' has no Latin or Cyrillic letters. Enter the name in Latin or Cyrillic script to screen it.")
     return v
 
 
@@ -298,15 +298,11 @@ async def company(name: str = Query(min_length=2, max_length=200),
 
 
 class BatchRow(BaseModel):
-    company: str = Field(min_length=2, max_length=200)
+    # Not checked with _screenable here: one unscreenable name must not reject the whole list
+    company: str = Field(max_length=200)
     country: str | None = None
     hs: str | None = None
     intermediary: str | None = None
-
-    @field_validator("company")
-    @classmethod
-    def _company(cls, v: str) -> str:
-        return _screenable(v)
 
 
 class BatchRequest(BaseModel):
@@ -329,23 +325,31 @@ async def batch(req: BatchRequest) -> dict:
     """Screen up to 50 buyers against the snapshot lists; add item and route checks when given."""
     exporter = req.exporter if req.exporter in config.EXPORTERS else config.DEFAULT_EXPORTER
     out = []
-    for row in req.rows:
+    for n, row in enumerate(req.rows, 1):
         issues: list[str] = []
         raw_cc = (row.country or "").strip().upper()
         cc = raw_cc if raw_cc in config.ISO2 else None
+        try:
+            name = _screenable(row.company)
+        except ValueError as e:
+            # The item and route are still checked, but the row blocks shipping: an unscreened name is never a clean one
+            name, entity = row.company.strip(), None
+            issues.append(f"Not screened: {e}")
+        else:
+            entity = await sanctions.screen(name, cc, [], live=False)
         if raw_cc and not cc:
-            issues.append(f"Unknown country code '{row.country.strip()[:12]}'; name screened without a country.")
-        entity = await sanctions.screen(row.company.strip(), cc, [], live=False)
-        top = entity["subjects"][0]["matches"][:1]
+            issues.append(f"Unknown country code '{row.country.strip()[:12]}'; "
+                          + ("name screened without a country." if entity else "country not used."))
+        top = entity["subjects"][0]["matches"][:1] if entity else []
         result = {
-            "company": row.company.strip(), "country": cc,
-            "entity_status": entity["status"], "entity_score": entity["score"],
+            "row": n, "company": name, "country": cc,
+            "entity_status": entity and entity["status"], "entity_score": entity and entity["score"],
             "best_match": top[0]["name"] if top else None,
             "best_lists": top[0]["lists"] if top else [],
             "best_similarity": top[0]["score"] if top else None,
             "hs": None, "chpl_tier": None, "intermediary": None, "route_score": None, "route_band": None,
             "route_no_baseline": None,
-            "verdict": None, "issues": issues,
+            "verdict": None if entity else "HOLD", "issues": issues,
         }
         raw_hs = (row.hs or "").strip()
         hs = hs_codes.clean_hs(raw_hs)
@@ -361,9 +365,10 @@ async def batch(req: BatchRequest) -> dict:
             series = trade._from_bundle(exporter, inter, hs) if inter in config.INTERMEDIARIES else None
             if series:
                 route = anomaly.analyse(series, c, inter)
-                v = memo.decide(entity, route, c)
                 result.update(intermediary=inter, route_score=route["score"], route_band=route["band"],
-                              route_no_baseline=route["no_baseline"], verdict=v["code"])
+                              route_no_baseline=route["no_baseline"])
+                if entity:
+                    result["verdict"] = memo.decide(entity, route, c)["code"]
             elif not inter:
                 issues.append("No transit country; route not checked.")
             elif inter not in config.INTERMEDIARIES:

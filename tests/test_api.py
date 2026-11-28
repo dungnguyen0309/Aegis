@@ -74,6 +74,21 @@ def test_elevated_marks_the_12g_clause_as_required():
     assert v["required"] == [s for s in v["actions"] if "12g" in s] and len(v["required"]) == 1
 
 
+def test_hold_blocks_shipping_and_lists_its_steps():
+    entity = {"status": "PARTIAL", "unreviewed": 1}
+    v = memo.decide(entity, {"band": "CRITICAL"}, {"chpl": True})
+    assert v["code"] == "HOLD"
+    assert v["actions"][0] == "Do not ship or accept payment until each possible match is resolved."
+    assert v["actions"][1] == memo.REVIEW_ACTION
+    # High-risk route: the short due diligence follows, with the 12g clause as a required step, not a note
+    assert v["actions"][2:] == memo._short_edd(True)
+    assert v["required"] == [memo.NO_RUSSIA_ACTION] and not any("12g" in n for n in v["notes"])
+    # Low-risk route, reviewed hits: no due diligence steps, but the clause stays a required step
+    low = memo.decide({"status": "PARTIAL", "unreviewed": 0}, {"band": "LOW"}, {"chpl": True})
+    assert low["actions"] == [memo.MATCH_HOLD, memo.NO_RUSSIA_ACTION] and low["required"] == [memo.NO_RUSSIA_ACTION]
+    assert memo.decide({"status": "PARTIAL"}, {"band": "HIGH"}, {"chpl": False})["actions"] == [memo.MATCH_HOLD] + memo._short_edd(False)
+
+
 def test_listed_entity_stops_the_deal():
     a = assess(company="OOO Радиоавтоматика", jurisdiction="RU", hs="854231", intermediary="AM")
     assert a["entity"]["status"] == "MATCH"
@@ -323,6 +338,50 @@ def test_generic_words_alone_do_not_match(name):
     assert all(m["score"] < 80 for m in sanctions._local_match(name, "O", None))
 
 
+INSTITUTE = "OFAC-49392"  # Research and Development Institute of Scientific Instruments JSC
+
+
+@pytest.mark.parametrize("name", ["Acme Instruments GmbH", "Volga Instruments LLC", "Baltic Scientific Instruments",
+                                  "Northwind Components LLP", "Contoso Electronics LLC"])
+def test_industry_nouns_alone_do_not_match(name):
+    # The institute's only non-generic word was "instruments", so any instruments firm scored 86% (a false Hold)
+    from _lib import sanctions
+    _, entities, _ = sanctions._index()
+    ent = next(e for e in entities if e[0] == INSTITUTE)
+    query = normalize(name)
+    assert all(sanctions._similarity(query, normalize(n)) < 80 for n in (ent[2], *ent[3]) if normalize(n))
+    assert all(m["score"] < 80 for m in sanctions._local_match(name, "O", None) if m["id"] == INSTITUTE)
+
+
+@pytest.mark.parametrize("name", ["Acme Instruments GmbH", "Northwind Components LLP", "Contoso Electronics LLC",
+                                  "Acme Shipping LLC", "Acme Bank", "Acme Devices LLC",
+                                  "Acme Instrumets GmbH", "Acme Shiping LLC"])
+def test_ordinary_names_screen_clean(name):
+    from _lib import sanctions
+    assert all(m["score"] < 80 for m in sanctions._local_match(name, "O", None))
+
+
+@pytest.mark.parametrize("name, kind, at_least", [
+    ("Sberbank", "O", 93), ("OOO Radioavtomatika", "O", 93), ("Радиоавтоматика", "O", 93),
+    ("Kalashnikov Concern", "O", 93), ("Almaz Antey", "O", 93), ("Rostec", "O", 80),
+    ("Radioavtomatika Moscow", "O", 80), ("Igor Sechin", "P", 93), ("Vladimir Putin", "P", 93),
+])
+def test_listed_names_still_match(name, kind, at_least):
+    from _lib import sanctions
+    assert sanctions._local_match(name, kind, None)[0]["score"] >= at_least
+
+
+def test_matched_on_is_the_published_alias():
+    # Not the normaliser's lowercase tokens ("kenin instruments"), and empty when the listed name itself matched
+    from _lib import sanctions
+    _, entities, _ = sanctions._index()
+    aliases = {e[0]: e[3] for e in entities}
+    hits = sanctions._local_match("Sberbank", "O", None) + sanctions._local_match("Радиоавтоматика", "O", None)
+    assert hits[0]["matched_on"] == "PJSC SBERBANK"
+    assert all(m["matched_on"] is None or m["matched_on"] in aliases[m["id"]] for m in hits)
+    assert any(m["matched_on"] is None for m in hits)
+
+
 def test_stored_name_pools_match_normalize():
     """The build stores normalised names; a later change to names.py needs a data rebuild."""
     from _lib import sanctions
@@ -363,7 +422,14 @@ def test_names_that_cannot_be_screened_are_rejected(name):
     assert r.status_code == 422, name
     r = client.post("/api/assess", json={**BASE, "company": "Acme GmbH", "ubos": [name], "hs": "854231", "intermediary": "KG"})
     assert r.status_code == 422, name
-    assert client.post("/api/batch", json={"rows": [{"company": name}]}).status_code == 422
+    # In a batch the row stays, unscreened and held, and the rest of the list is still screened
+    out = client.post("/api/batch", json={"rows": [{"company": "Sberbank"}, {"company": name}]})
+    assert out.status_code == 200, name
+    rows = {r["row"]: r for r in out.json()["rows"]}
+    assert rows[1]["entity_status"] == "MATCH"
+    assert rows[2]["entity_status"] is None and rows[2]["verdict"] == "HOLD"
+    issue = rows[2]["issues"][0]
+    assert issue.startswith("Not screened:") and ("two characters" in issue or "Latin or Cyrillic script" in issue)
 
 
 def test_listed_company_as_owner_is_matched():
@@ -451,3 +517,43 @@ def test_briefing_names_the_confirmed_match_not_the_top_hit():
                                                               "decision": "same", "reason": "Same SWIFT code and register"}]}).json()
     buyer = next(f["text"] for f in memo["findings"] if f["area"] == "Buyer")
     assert "confirmed by the officer" in buyer and second["name"] in buyer
+
+
+@pytest.mark.parametrize("name, listed", [("ARAFAT SHIPING COMPANY", "OFAC-50085"), ("ARAFT SHIPPING COMPANY", "OFAC-50085"),
+                                          ("Alfa Instrments", "OFAC-50011"), ("Zarand Iranian Stel Company", None)])
+def test_one_letter_typo_keeps_a_match(name, listed):
+    # A misspelt generic word is still generic, and a misspelt distinctive word is still the same name
+    from _lib import sanctions
+    hits = sanctions._local_match(name, "O", None)
+    assert hits and hits[0]["score"] >= sanctions.MATCH_AT and (listed is None or hits[0]["id"] == listed)
+
+
+def test_generic_only_names_match_when_most_words_are_shared():
+    from _lib import sanctions
+    for name in ("Institute of Scientific Instruments", "Scientific Instruments Institute"):
+        assert any(m["score"] >= 80 for m in sanctions._local_match(name, "O", None) if m["id"] == INSTITUTE)
+
+
+def test_unscreened_batch_row_keeps_item_and_route():
+    row = client.post("/api/batch", json={"rows": [{"company": "!!!", "country": "ZZ", "hs": "8482.10", "intermediary": "KZ"}]}).json()["rows"][0]
+    assert row["entity_status"] is None and row["verdict"] == "HOLD"
+    assert row["hs"] == "848210" and row["intermediary"] == "KZ" and row["route_score"] is not None
+    assert row["issues"][0].startswith("Not screened:") and "ZZ" in row["issues"][1]
+
+
+@pytest.mark.parametrize("name,kind,at_least", [
+    ("Hwaosng Shipping", "O", 80),              # a swap, not two edits
+    ("Marina Sechina", "P", 80),                # "Marina" is a name, not "marine"
+    ("Commercial Bnk Slavia", "O", 93),         # a slip of a generic word stays generic
+    ("Terek Specail Rapid Response Team", "O", 93),
+])
+def test_slips_keep_their_band(name, kind, at_least):
+    from _lib import sanctions
+    assert sanctions._local_match(name, kind, None)[0]["score"] >= at_least
+
+
+@pytest.mark.parametrize("name", ["Daewoo Shipbuilding", "Blackstone Capital", "Sequoia Capital", "Ministry of Health"])
+def test_brand_plus_industry_word_does_not_hold(name):
+    # "United Shipbuilding Corporation" is named by "Shipbuilding"; another yard sharing the word is not it
+    from _lib import sanctions
+    assert all(m["score"] < 80 for m in sanctions._local_match(name, "O", None))

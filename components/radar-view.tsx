@@ -164,7 +164,7 @@ function Catalogue({ rows, tiers, shown, onPick }: {
                     className="flex h-full w-full items-start gap-3 p-3 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                     <ProductArt hs={r.hs} size={44} />
                     <span className="min-w-0">
-                      <span className="block text-base font-bold">{r.hs}</span>
+                      <span className="block text-base font-bold">{hsCode(r.hs)}</span>
                       <span className="line-clamp-2 text-sm leading-snug">{r.description}</span>
                       <span className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
                         <ToneIcon tone={bandTone[s.top.band]} className="size-3.5" />
@@ -222,7 +222,7 @@ function CorridorTable({ rows, shown, year, ytdName, onAssess, onPrefetch }: {
                   {/* As wide as the visible box and pinned to its left edge, so the item stays named after scrolling right */}
                   <span className="sticky left-3 flex w-[calc(100cqw_-_1.5rem)] items-center gap-2">
                     <ProductArt hs={r.hs} size={22} />
-                    <span className="font-bold">{r.hs}</span>
+                    <span className="font-bold">{hsCode(r.hs)}</span>
                     <span className="min-w-0 truncate">{r.description}</span>
                     <span className="ml-auto shrink-0 text-sm text-muted-foreground">Tier {r.tier}</span>
                   </span>
@@ -243,7 +243,7 @@ function CorridorTable({ rows, shown, year, ytdName, onAssess, onPrefetch }: {
                   <td className={cell}>{c.diversion ? "Yes" : "No"}</td>
                   <td className={cn(cell, "text-right")}>
                     <Button size="xs" variant="ghost" onClick={() => onAssess(c.hs, c.partner)} {...intent.on(() => onPrefetch(c.hs, c.partner))}
-                      aria-label={`Assess HS ${c.hs} to ${regionName(c.partner)}`}>
+                      aria-label={`Assess HS ${hsCode(c.hs)} to ${regionName(c.partner)}`}>
                       Assess <ArrowRightIcon />
                     </Button>
                   </td>
@@ -312,7 +312,7 @@ const Heatmap = memo(function Heatmap({ rows, partners, on, onHover, onAssess }:
                 <div className="flex items-center gap-2">
                   <ProductArt hs={r.hs} size={24} />
                   <div className="min-w-0">
-                    <div className="font-bold">{r.hs} <span className="font-normal text-faint">Tier {r.tier}</span></div>
+                    <div className="font-bold">{hsCode(r.hs)} <span className="font-normal text-faint">Tier {r.tier}</span></div>
                     <div className="max-w-45 truncate text-muted-foreground" title={r.description}>{r.description}</div>
                   </div>
                 </div>
@@ -328,7 +328,7 @@ const Heatmap = memo(function Heatmap({ rows, partners, on, onHover, onAssess }:
                       onMouseEnter={() => onHover(corridor)}
                       onFocus={() => { setCur(`${i}-${j}`); onHover(corridor); }}
                       onClick={() => onAssess(r.hs, c.partner)}
-                      aria-label={`Assess HS ${r.hs} to ${regionName(c.partner)}: route risk ${c.score} ${word(c.band)}${match ? "" : ", outside the filters"}`}
+                      aria-label={`Assess HS ${hsCode(r.hs)} to ${regionName(c.partner)}: route risk ${c.score} ${word(c.band)}${match ? "" : ", outside the filters"}`}
                       className="block h-7 w-full min-w-10 pointer-coarse:h-11 pointer-coarse:min-w-11 text-center font-bold outline-none ring-inset transition-shadow hover:ring-2 hover:ring-foreground focus-visible:ring-2 focus-visible:ring-ring">
                       {c.score}
                     </button>
@@ -509,8 +509,8 @@ export function RadarView({ onAssess, onPrefetch, tiers }: {
                 options={SIGNALS.map((s) => ({ value: s.key, text: s.label, n: n("signal", s.key), label: s.label }))} />
               <FacetGroup title="Item" search selected={filters.item} onToggle={(v) => toggle("item", v)}
                 options={ready.rows.map((r) => ({
-                  value: r.hs, text: `${r.hs} ${r.description}`, n: n("item", r.hs),
-                  label: <><span>{r.hs}</span><span className="truncate text-muted-foreground">{r.description}</span></>,
+                  value: r.hs, text: `${r.hs} ${hsCode(r.hs)} ${r.description}`, n: n("item", r.hs),
+                  label: <><span>{hsCode(r.hs)}</span><span className="truncate text-muted-foreground">{r.description}</span></>,
                 }))} />
             </div>
           </aside>

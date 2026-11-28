@@ -9,7 +9,6 @@ import { CompanyMark, Flag, Name, regionName, To } from "@/components/visuals";
 import { change, componentLabel, hsCode, entityLabel, entityTone, itemTone, type Tone, toneVar, times, verdictTone, routeStatus, ytdLabel, NONE } from "@/lib/format";
 import type { Assessment } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { scrollMode } from "@/lib/use-reduced-motion";
 
 export type Section = "overview" | "counterparty" | "goods" | "route" | "briefing";
 
@@ -56,7 +55,7 @@ export function AssessmentSummary({ a, onSection, example, keptBuyer, editing, o
   a: Assessment; onSection: (s: Section) => void; example?: boolean;
   /** Opened from Radar, which changes only the route: the buyer is the one from the last assessment. */
   keptBuyer?: boolean;
-  /** Below lg: whether the form is open above the result, and the toggle for it. */
+  /** Below lg: whether the form is open above the result; `onEdit` hides it or opens it for a new buyer. */
   editing: boolean; onEdit: () => void;
 }) {
   const { query: q, classification: c, route: r, entity: e } = a;
@@ -109,8 +108,9 @@ export function AssessmentSummary({ a, onSection, example, keptBuyer, editing, o
               {example && <span className="bg-muted px-1.5 text-sm font-semibold text-foreground">Example case</span>}
             </h1>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
-              {q.jurisdiction && <><Flag code={q.jurisdiction} size={14} /> {regionName(q.jurisdiction)} <span className="text-faint">·</span></>}
-              <span>HS {hsCode(c.hs)}{c.description && ` ${c.description}`}</span>
+              {/* The separator opens the HS item, so a wrap never leaves it ending a line */}
+              {q.jurisdiction && <span className="inline-flex items-center gap-1.5"><Flag code={q.jurisdiction} size={14} /> {regionName(q.jurisdiction)}</span>}
+              <span>{q.jurisdiction && <span className="text-faint" aria-hidden>{"· "}</span>}HS {hsCode(c.hs)}{c.description && ` ${c.description}`}</span>
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
               <Flag code={q.exporter} size={14} /> {q.exporter_name} <To />
@@ -122,14 +122,8 @@ export function AssessmentSummary({ a, onSection, example, keptBuyer, editing, o
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           {/* Below lg the form is hidden until asked for; it opens above the result */}
-          <Button variant="ghost" size="sm" className="lg:hidden" aria-expanded={editing} onClick={() => {
-            onEdit();
-            if (editing) return;
-            requestAnimationFrame(() => {
-              document.querySelector('[data-tour="query"]')?.scrollIntoView({ behavior: scrollMode(), block: "start" });
-              document.getElementById("company")?.focus({ preventScroll: true });
-            });
-          }}><PencilSimpleIcon /> {editing ? "Hide form" : "New assessment"}</Button>
+          <Button variant="ghost" size="sm" className="lg:hidden" aria-expanded={editing} onClick={onEdit}>
+            <PencilSimpleIcon /> {editing ? "Hide form" : "New assessment"}</Button>
           <CopyLink />
         </div>
       </div>
@@ -182,7 +176,7 @@ export function AssessmentSummary({ a, onSection, example, keptBuyer, editing, o
             <StatusBadge tone={entityTone[e.status]}>{entityLabel[e.status]}</StatusBadge>
             {state && <span className="text-sm font-medium text-muted-foreground">{state}</span>}
           </>}
-          note={due.length ? `${due.filter((m) => m.review).length} of ${due.length} hits reviewed${names > 1 ? ` across ${names} names` : ""}${closed ? `, ${closed} closed by the confirmed match` : ""}` : undefined}
+          note={due.length ? `${due.filter((m) => m.review).length} of ${due.length} ${due.length === 1 ? "hit" : "hits"} reviewed${names > 1 ? ` across ${names} names` : ""}${closed ? `, ${closed} closed by the confirmed match` : ""}` : undefined}
           sub={best && e.status !== "CLEAN"
             ? `${best.name} · ${best.lists.join(", ")} · ${best.score.toFixed(0)}%`
             : `${e.subjects.length} name${e.subjects.length > 1 ? "s" : ""} checked`} oneLine />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { money, NONE } from "@/lib/format";
+import { hsCode, money, NONE } from "@/lib/format";
 import type { Sankey } from "@/lib/types";
 import { regionName } from "@/components/visuals";
 
@@ -54,7 +54,7 @@ export function FlowDiagram({ s, exporterName, hs, highlight }: {
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img"
-        aria-label={`Flows of HS ${hs}: ${exporterName} to transit countries and on to Russia, ${s.year}`}>
+        aria-label={`Flows of HS ${hsCode(hs)}: ${exporterName} to transit countries and on to Russia, ${s.year}`}>
         <text x={X_LEFT - BAR} y={18} fontSize={13} fontWeight={700} fill="var(--foreground)">{exporterName}</text>
         <text x={X_MID} y={18} fontSize={13} fontWeight={700} fill="var(--foreground)" textAnchor="middle">Transit countries</text>
         <text x={X_RIGHT + BAR} y={18} fontSize={13} fontWeight={700} fill="var(--foreground)" textAnchor="end">Russia</text>

@@ -7,6 +7,7 @@ import { Frame3D, ToolButton, type Tip, tipAt, usePicking, useStage } from "@/co
 import { VIEW_H } from "@/components/three/lazy";
 import { buildModel } from "@/components/three/item-models";
 import { productKind } from "@/components/product-art";
+import { hsCode } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
 import { cssVar, disposeTree, studioEnvironment } from "@/lib/three-stage";
 import { cn } from "@/lib/utils";
@@ -163,7 +164,7 @@ export function Item3D({ hs, description }: { hs: string; description: string | 
   return (
     <div>
       <Frame3D hostRef={hostRef} stageRef={stageRef} failed={failed} tip={tip} className={`${VIEW_H.item} bg-card`}
-        label={`3D model of HS ${hs}${description ? `, ${description}` : ""}`}
+        label={`3D model of HS ${hsCode(hs)}${description ? `, ${description}` : ""}`}
         hint="Drag to rotate"
         overlay={!shown && !failed && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted-foreground">Loading model…</div>

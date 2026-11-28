@@ -49,7 +49,7 @@ function textPlane(lines: { text: string; x: number; y: number; size: number; bo
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTexture(c), transparent: true, depthWrite: false }));
 }
 
-/** Every screened counterparty as a point in a 3D decision space. */
+/** Every screened counterparty as a point in a 3D decision space. Screened rows only: an unscreened name has no similarity to place it by. */
 export function RiskCube3D({ rows, onAssess }: { rows: BatchRowOut[]; onAssess?: (r: BatchRowOut) => void }) {
   const { hostRef, stageRef, ready, failed } = useStage({
     position: HOME.pos.toArray(), target: HOME.target.toArray(), minDistance: 1.5, maxDistance: 10, enablePan: true,
@@ -140,7 +140,7 @@ export function RiskCube3D({ rows, onAssess }: { rows: BatchRowOut[]; onAssess?:
     const drop: number[] = [];
     rows.forEach((r, i) => {
       const [jx, jz] = jitter(i);
-      const x = xOf(r.entity_score) + jx, y = r.route_score === null ? 0.03 : yOf(r.route_score), z = zOf(r.chpl_tier) + jz;
+      const x = xOf(r.entity_score!) + jx, y = r.route_score === null ? 0.03 : yOf(r.route_score), z = zOf(r.chpl_tier) + jz;
       const color = cssVar(toneVar[verdictTone[r.verdict]].slice(4, -1));
       const geo = r.entity_status === "CLEAN" ? new THREE.SphereGeometry(0.055, 20, 14) : new THREE.OctahedronGeometry(0.075);
       const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.35, emissive: color, emissiveIntensity: 0.15 }));
@@ -189,7 +189,7 @@ export function RiskCube3D({ rows, onAssess }: { rows: BatchRowOut[]; onAssess?:
           <div className="flex items-center gap-1.5 font-bold">{r.company}{r.country && <Flag code={r.country} size={14} />}</div>
           <div className="mt-1"><VerdictBadge code={r.verdict} /></div>
           <div className="mt-1 flex items-center gap-1.5">
-            <StatusBadge tone={entityTone[r.entity_status]}>{entityLabel[r.entity_status]}</StatusBadge>
+            <StatusBadge tone={entityTone[r.entity_status!]}>{entityLabel[r.entity_status!]}</StatusBadge>
             <span>{r.best_similarity !== null ? `${r.best_similarity.toFixed(0)}% · ${r.best_match}` : "no listed name"}</span>
           </div>
           <div>Route risk: {r.route_score !== null && r.intermediary ? `${r.route_score} / 100 · ${regionName(r.intermediary)}` : "not checked (no HS code or route)"}</div>

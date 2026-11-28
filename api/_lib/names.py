@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
+
+from rapidfuzz.distance import OSA
 
 # Cyrillic -> Latin (BGN/PCGN-style, simplified so variant spellings converge).
 _CYRILLIC = {
@@ -38,6 +41,19 @@ GENERIC = {
     "npc", "npo", "npp", "nii", "kompaniya", "firma", "fgup", "gup", "concern", "corporation",
     "firm", "agency", "bureau", "office", "works", "products", "product", "manufacturing", "machinery",
     "equipment", "materials", "parts", "industry", "distribution", "wholesale", "consulting", "ventures",
+}
+# Words that only describe a firm, never name it. Kept apart from INDUSTRY so the containment rule
+# can still read "Shipbuilding" in "United Shipbuilding Corporation" as its name.
+BASE_GENERIC = frozenset(GENERIC)
+# Industry nouns that are a listed name's only distinctive word often enough to hold any
+# buyer sharing them ("Acme Instruments" vs "Institute of Scientific Instruments")
+GENERIC |= {
+    "instrument", "instruments", "instrumentation", "device", "devices", "machine", "machines", "tools",
+    "precision", "chemical", "chemicals", "petrochemical", "energy", "power", "defense", "defence",
+    "aviation", "aerospace", "automation", "shipping", "marine", "maritime", "bank", "finance", "leasing",
+    "steel", "metals", "mining", "oil", "gas", "petroleum", "drilling", "construction", "electric",
+    "optics", "design", "digital", "advanced", "innovative", "mechanical", "military", "national",
+    "special", "united", "transport", "security", "technical", "radio",
 }
 
 _NON_ALNUM = re.compile(r"[^0-9a-z]+")
@@ -75,5 +91,20 @@ def normalize(name: str) -> str:
     return " ".join(tokens(name))
 
 
-def distinctive(toks: list[str]) -> set[str]:
-    return {t for t in toks if t not in GENERIC and len(t) > 1}
+def near(a: str, b: str, shortest: int = 5) -> bool:
+    """One slip apart (a letter or a swap: "shiping", "specail"), in a word of 5+ letters: not another word."""
+    return max(len(a), len(b)) >= shortest and OSA.distance(a, b, score_cutoff=1) <= 1
+
+
+@lru_cache(maxsize=65536)
+def generic(t: str, fuzzy: bool = True) -> bool:
+    # A misspelt generic word ("instrments") is still generic. 5+ letters on the token itself, or
+    # "pars" (Iranian names) would read as "parts"
+    return t in GENERIC or (fuzzy and len(t) >= 5 and any(near(t, g) for g in GENERIC))
+
+
+def distinctive(toks: list[str], fuzzy: bool = True, words: frozenset[str] | None = None) -> set[str]:
+    """Words that identify the firm. People get exact matches only ("Marina" is not "marine")."""
+    if words is not None:
+        return {t for t in toks if len(t) > 1 and t not in words}
+    return {t for t in toks if len(t) > 1 and not generic(t, fuzzy)}

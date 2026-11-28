@@ -30,6 +30,7 @@ STOP_ACTIONS = [
     "Record the outcome, the match and the lists checked in the compliance file.",
 ]
 EDD_HOLD = "Do not ship until enhanced due diligence is complete."
+MATCH_HOLD = "Do not ship or accept payment until each possible match is resolved."
 
 
 # Required by law for battlefield items (Art. 12g Reg. 833/2014), not a judgement call
@@ -95,7 +96,7 @@ def decide(entity: dict, route: dict, classification: dict) -> dict:
         notes.append("No trade data could be fetched for this item and route. Run the assessment again later.")
     elif route.get("no_baseline"):
         notes.append("No pre-war trade to compare with: the statistical parts of route risk are missing.")
-    if classification["chpl"] and code not in ("RED FLAG", "ELEVATED", "STOP"):  # a step there, moot on a Stop
+    if classification["chpl"] and code not in ("RED FLAG", "ELEVATED", "STOP", "HOLD"):  # a step there, moot on a Stop
         notes.append("Art. 12g No-Russia clause is mandatory for this item at any risk level.")
     cleared = sum((m.get("review") or {}).get("decision") == "different"
                   for s in entity.get("subjects", []) for m in s["matches"])
@@ -103,10 +104,13 @@ def decide(entity: dict, route: dict, classification: dict) -> dict:
         notes.append(f"{cleared} listed match{'es' if cleared > 1 else ''} cleared as a different entity; reasons are in the briefing.")
     level = dict(LEVELS[code])
     edd = _short_edd(classification["chpl"])
-    actions = {"STOP": list(STOP_ACTIONS), "RED FLAG": [EDD_HOLD] + edd, "ELEVATED": edd}.get(code, [])
+    # A possible match on a high-risk route needs the due diligence too, whatever the review finds
+    hold = edd if route.get("band") in ("CRITICAL", "HIGH") else [NO_RUSSIA_ACTION] if classification["chpl"] else []
+    actions = {"STOP": list(STOP_ACTIONS), "HOLD": [MATCH_HOLD] + hold,
+               "RED FLAG": [EDD_HOLD] + edd, "ELEVATED": edd}.get(code, [])
     if entity.get("unreviewed") and code in ("STOP", "HOLD"):
-        # A name hit is not yet an identification: the officer confirms or clears it (after stopping, for a match)
-        actions.insert(1 if code == "STOP" else 0, REVIEW_ACTION)
+        # A name hit is not yet an identification: the officer confirms or clears it after stopping
+        actions.insert(1, REVIEW_ACTION)
     if code == "STOP" and entity.get("subjects"):
         # The title follows the match behind the stop, not open hits on other names
         confirmed = any(s.get("confirmed") and s["status"] == "MATCH" for s in entity["subjects"])

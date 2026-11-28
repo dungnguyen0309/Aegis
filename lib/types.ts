@@ -272,10 +272,13 @@ export interface BatchRowIn {
 }
 
 export interface BatchRowOut {
+  /** 1-based position in the request (rows come back sorted by severity). */
+  row: number;
   company: string;
   country: string | null;
-  entity_status: EntityStatus;
-  entity_score: number;
+  /** null when the name could not be screened (no Latin or Cyrillic letters); the issue says why. */
+  entity_status: EntityStatus | null;
+  entity_score: number | null;
   best_match: string | null;
   best_lists: string[];
   best_similarity: number | null;

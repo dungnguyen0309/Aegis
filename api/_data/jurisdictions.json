@@ -1,7 +1,7 @@
 {
   "meta": {
     "definition": "Organisations with an address in the country that are designated under Russia- or Belarus-related programmes (EU: UKR, RUSDA, BLR; US OFAC: RUSSIA-EO14024, UKRAINE-EO13660/1/2/85, CAATSA-RUSSIA, BELARUS).",
-    "retrieved": "2026-12-01"
+    "retrieved": "2027-01-01"
   },
   "russia_designations": {
     "KZ": 12,
@@ -10,10 +10,10 @@
     "GE": 4,
     "UZ": 13,
     "TJ": 2,
-    "AZ": 3,
-    "TR": 107,
-    "AE": 141,
-    "CN": 180,
+    "AZ": 4,
+    "TR": 109,
+    "AE": 146,
+    "CN": 182,
     "HK": 153,
     "RS": 9
   }
